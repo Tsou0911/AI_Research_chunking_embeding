@@ -90,6 +90,7 @@ jobs:
               tag_name = $env:RELEASE_VERSION
               name = "AI Research Knowledge Assistant $env:RELEASE_VERSION"
               generate_release_notes = $true
+              draft = $true
               body = "Windows 10/11 x64 portable ZIP. First use downloads the embedding model; documents and generated data stay on this computer. When a remote AI provider is selected, relevant document context and questions are sent to that provider."
             } | ConvertTo-Json
             $release = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $headers -ContentType "application/json" -Body $body
@@ -107,7 +108,11 @@ jobs:
           $assetName = [uri]::EscapeDataString($archive.Name)
           Invoke-WebRequest `
             -Method Post `
-            -Uri "$uploadUrl?name=$assetName" `
+            -Uri "${uploadUrl}?name=$assetName" `
             -Headers $headers `
             -ContentType "application/zip" `
             -InFile $archive.FullName | Out-Null
+          if ($release.draft) {
+            Invoke-RestMethod -Method Patch -Uri "$api/releases/$($release.id)" -Headers $headers `
+              -ContentType "application/json" -Body '{"draft":false}' | Out-Null
+          }
