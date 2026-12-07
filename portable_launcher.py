@@ -1,10 +1,12 @@
 """Windows launcher for the frozen Streamlit application."""
 from __future__ import annotations
 
+import os
 import socket
 import subprocess
 import sys
 import time
+import traceback
 import urllib.error
 import urllib.request
 import webbrowser
@@ -45,12 +47,26 @@ def _available_port() -> int:
 
 
 def _run_streamlit(port: int) -> None:
-    from src.config import configure_runtime_paths
-    from streamlit.web import cli
+    log_path = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "AIResearchKnowledgeAssistant" / "launcher.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    original_stdout, original_stderr = sys.stdout, sys.stderr
+    with log_path.open("w", encoding="utf-8", buffering=1) as log:
+        if sys.stdout is None:
+            sys.stdout = log
+        if sys.stderr is None:
+            sys.stderr = log
+        try:
+            from src.config import configure_runtime_paths
+            from streamlit.web import cli
 
-    configure_runtime_paths()
-    sys.argv = streamlit_arguments(_app_path(), port)
-    cli.main()
+            configure_runtime_paths()
+            sys.argv = streamlit_arguments(_app_path(), port)
+            cli.main()
+        except Exception:
+            traceback.print_exc(file=log)
+            raise SystemExit(1) from None
+        finally:
+            sys.stdout, sys.stderr = original_stdout, original_stderr
 
 
 def _start_server(port: int) -> subprocess.Popen:

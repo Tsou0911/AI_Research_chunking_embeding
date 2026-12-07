@@ -115,6 +115,9 @@ def smoke_test(archive_path: Path, timeout: float = 120) -> None:
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.wait()
+                runtime_log = Path(environment["LOCALAPPDATA"]) / APP_NAME / "launcher.log"
+                if runtime_log.is_file():
+                    print(runtime_log.read_text(encoding="utf-8", errors="replace"))
 
 
 def main() -> None:
