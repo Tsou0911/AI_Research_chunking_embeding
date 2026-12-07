@@ -4,16 +4,13 @@ import streamlit as st
 from src.cache import DemoCache
 from src.config import PROVIDERS, Settings
 from src.document_manager import DocumentManager
+from src.hosted import DOWNLOAD_URL, HOSTED_PROVIDERS, HostedSession, hosted_settings
 from src.llm_client import LLMError, build_client, user_message
 from src.ocr import detect
 from src.presets import CHUNK_PRESETS, ENDPOINT_PRESETS, PROVIDER_LABELS
 from src.storage import NoteStore, Paths, TripletStore
 from src.ui_common import CSS, Ctx
 from src import ui_docs, ui_graph, ui_notes, ui_qa
-
-st.set_page_config(page_title="AI Research Knowledge Assistant", page_icon="🧭", layout="wide")
-st.markdown(CSS, unsafe_allow_html=True)
-
 
 @st.cache_data(ttl=120, show_spinner=False)
 def _ocr_status(lang: str, cmd: str):
@@ -35,7 +32,7 @@ def _apply_endpoint_preset() -> None:
         st.session_state["base_url"] = url
 
 
-def sidebar(base: Settings, paths: Paths, mgr: DocumentManager) -> Settings:
+def sidebar(base: Settings, paths: Paths, mgr: DocumentManager, hosted: bool = False) -> Settings:
     ss = st.session_state
     sb = st.sidebar
     ss.setdefault("chunk_size", _clamp(base.chunk_size, 100, 10000))
@@ -53,7 +50,8 @@ def sidebar(base: Settings, paths: Paths, mgr: DocumentManager) -> Settings:
     sb.title("⚙️ Cấu hình")
     # ---------------- LLM ----------------
     sb.markdown("**1. Mô hình ngôn ngữ (LLM)**")
-    provider = sb.selectbox("Provider", PROVIDERS, index=PROVIDERS.index(base.provider), key="provider",
+    providers = HOSTED_PROVIDERS if hosted else PROVIDERS
+    provider = sb.selectbox("Provider", providers, index=providers.index(base.provider), key="provider",
                             format_func=PROVIDER_LABELS.get)
     base_url = ""
     if provider == "openai_compat":
@@ -65,7 +63,8 @@ def sidebar(base: Settings, paths: Paths, mgr: DocumentManager) -> Settings:
     env_model = {"groq": base.groq_model, "gemini": base.gemini_model}.get(provider, base.openai_model)
     key_label = "API key" if provider != "openai_compat" else "API key (bỏ trống nếu server local)"
     api_key = sb.text_input(key_label, type="password", key=f"api_key_{provider}",
-                            help="Chỉ giữ trong phiên làm việc, không ghi ra đĩa. Để trống = dùng key trong .env.")
+                            help=("Chỉ giữ trong phiên làm việc." if hosted else
+                                  "Chỉ giữ trong phiên làm việc. Để trống = dùng key trong .env."))
     if env_key and not api_key:
         sb.caption("Đang dùng key từ .env")
     elif api_key:
@@ -127,8 +126,9 @@ def sidebar(base: Settings, paths: Paths, mgr: DocumentManager) -> Settings:
         st.text_input("Ngôn ngữ OCR", key="ocr_lang", help="Mã Tesseract, nối bằng +. Vd: vie+eng (Việt + Anh), vie, eng.")
         st.number_input("DPI khi render trang", 72, 600, step=50, key="ocr_dpi",
                         help="Cao hơn = chính xác hơn nhưng chậm hơn. 200–300 thường đủ.")
-        st.text_input("Đường dẫn tesseract (nếu không có trong PATH)", key="tesseract_cmd",
-                      placeholder=r"C:\Program Files\Tesseract-OCR\tesseract.exe")
+        if not hosted:
+            st.text_input("Đường dẫn tesseract (nếu không có trong PATH)", key="tesseract_cmd",
+                          placeholder=r"C:\Program Files\Tesseract-OCR\tesseract.exe")
         if ss["ocr_engine"] == "tesseract":
             ss["ocr_status"] = _ocr_status(ss["ocr_lang"].strip() or "vie+eng", ss["tesseract_cmd"].strip())
             (st.success if ss["ocr_status"].available else st.warning)(ss["ocr_status"].message)
@@ -163,15 +163,29 @@ def sidebar(base: Settings, paths: Paths, mgr: DocumentManager) -> Settings:
     return s
 
 
-def main() -> None:
-    if "base" not in st.session_state:
-        st.session_state["base"] = Settings.from_env()
-    paths = Paths()
+def main(hosted: bool = False) -> None:
+    st.set_page_config(page_title="AI Research Knowledge Assistant", page_icon="🧭", layout="wide")
+    st.markdown(CSS, unsafe_allow_html=True)
+    ss = st.session_state
+    if "base" not in ss:
+        base = Settings.from_env()
+        ss["base"] = hosted_settings(base) if hosted else base
+    if hosted:
+        if "hosted_session" not in ss:
+            ss["hosted_session"] = HostedSession()
+        paths = ss["hosted_session"].paths
+    else:
+        paths = Paths()
     mgr = DocumentManager(paths)
-    settings = sidebar(st.session_state["base"], paths, mgr)
+    settings = sidebar(ss["base"], paths, mgr, hosted=hosted)
     ctx = Ctx(settings, paths, mgr, NoteStore(paths), TripletStore(paths), DemoCache(paths), build_client(settings))
     st.title("🧭 AI Research Knowledge Assistant")
     st.caption("Trợ lý AI quản lý ghi chú và xây dựng bản đồ tri thức nghiên cứu khoa học")
+    if hosted:
+        st.info("Tài liệu trên web được xử lý trên máy chủ và lưu tạm theo phiên. "
+                "Hãy xuất kết quả trước khi đóng phiên. Khi dùng AI, đoạn trích liên quan "
+                "được gửi tới nhà cung cấp bạn chọn. Với tài liệu bí mật, dùng bản Windows với Ollama trên máy.")
+        st.link_button("Tải bản Windows", DOWNLOAD_URL)
     if settings.mode == "demo_cache":
         st.info("Chế độ **Demo Cache**: chỉ hiển thị kết quả thật đã lưu từ lần chạy Live; không gọi LLM API.")
     t1, t2, t3, t4, t5 = st.tabs(["📚 Quản lý tài liệu", "📝 Ghi chú khoa học", "📊 Tổng hợp nghiên cứu",
@@ -188,4 +202,5 @@ def main() -> None:
         ui_qa.render(ctx)
 
 
-main()
+if __name__ == "__main__":
+    main()

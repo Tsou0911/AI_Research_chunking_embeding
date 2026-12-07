@@ -10,16 +10,16 @@ Trợ lý AI quản lý ghi chú và xây dựng bản đồ tri thức nghiên 
 
 Mục tiêu phát hành là một ZIP portable cho Windows 10/11 64-bit: giải nén và chạy ứng dụng, không cần Git, Python hay Docker. Bản này chạy trên máy người dùng; giao diện mở bằng trình duyệt nhưng không phải dịch vụ web hosted.
 
-**Trạng thái:** chưa có repository công khai hoặc đường dẫn tải. Workflow phát hành đã được chuẩn bị nhưng cần được chạy trong repository GitHub thật; chưa có gói portable nào được build và kiểm tra trên máy Windows sạch.
+Mở [trang phát hành](https://github.com/Tsou0911/AI_Research_chunking_embeding/releases) và tải tệp ZIP Windows trong mục **Assets**. Giải nén vào một thư mục rồi mở ứng dụng từ đó.
 
-Khi có bản phát hành:
+Khi dùng bản Windows:
 
 - Ở lần đầu, cần Internet để tải model embedding (README hiện ước tính khoảng 470 MB); model được giữ cục bộ để dùng lại.
 - Gói portable sẽ kèm Tesseract và dữ liệu OCR tiếng Việt/Anh.
 - Người dùng tự nhập API key trong ứng dụng; key không được đóng gói. Khi dùng nhà cung cấp AI từ xa, nội dung liên quan của tài liệu/câu hỏi được gửi tới nhà cung cấp đó.
 - Tài liệu, ghi chú, embedding và cache được lưu trên máy người dùng, không trên máy chủ của dự án.
 
-Sau khi source được đưa lên GitHub, chủ repository có thể tạo và push tag dạng `v1.0.0`. Workflow `.github/workflows/release-windows.yml` sẽ chạy test, build ZIP trên Windows x64, kiểm tra khởi động/OCR rồi mới tạo GitHub Release và đính kèm ZIP. Không có release nào được publish từ workspace hiện tại.
+Khi chủ repository push tag dạng `v1.0.0`, workflow `.github/workflows/release-windows.yml` sẽ chạy test, build ZIP trên Windows x64, kiểm tra khởi động/OCR rồi mới tạo GitHub Release và đính kèm ZIP.
 
 ## 1. Cài đặt trên Windows
 
@@ -72,11 +72,12 @@ Dữ liệu và model embedding được giữ trong `./data`. Dùng Ollama trê
 
 ## 2c. Đưa lên web
 
-Ứng dụng là một app Streamlit đơn (`app.py`) nên có thể deploy lên bất kỳ máy chủ chạy Docker/Python (VPS, Hugging Face Spaces kiểu Docker, Railway, Render…). Lưu ý:
+Trên Streamlit Community Cloud, chọn repo này, nhánh `main` và file `web_app.py`. Với máy chủ Python, chạy `streamlit run web_app.py`. File `packages.txt` khai báo Tesseract và ngôn ngữ OCR cho Community Cloud.
 
-- Ứng dụng **không có xác thực**: ai mở được URL đều dùng được tài liệu và key đã cấu hình. Khi public, đừng đặt key trong `.env` trên server dùng chung; để người dùng tự nhập key ở Sidebar (chỉ giữ trong phiên).
-- Dữ liệu (PDF, ghi chú, cache) lưu trên đĩa của máy chủ và **dùng chung** cho mọi người truy cập — bản này là công cụ một người dùng, chưa tách dữ liệu theo người dùng.
-- `sentence-transformers` + PyTorch + model đa ngôn ngữ cần khoảng vài GB đĩa và RAM đáng kể; gói miễn phí của một số nền tảng (vd Streamlit Community Cloud) **có thể không đủ** — chưa được kiểm thử.
+- Bản web lưu PDF, ghi chú và cache trong thư mục tạm riêng cho từng phiên. Hãy xuất kết quả cần giữ trước khi đóng phiên.
+- Người dùng nhập API key Groq hoặc Gemini của mình. Khi dùng AI, máy chủ gửi ngữ cảnh liên quan tới nhà cung cấp đã chọn.
+- Với tài liệu bí mật, tải bản Windows từ [GitHub Releases](https://github.com/Tsou0911/AI_Research_chunking_embeding/releases) và dùng Ollama ở địa chỉ localhost. Cần tải model Ollama và model embedding trước khi dùng ngoại tuyến.
+- PyTorch và model embedding cần bộ nhớ đáng kể. Hãy kiểm tra tải PDF và tạo embedding trên máy chủ đã chọn trước khi chia sẻ URL.
 
 ## 3. Quy trình sử dụng
 
