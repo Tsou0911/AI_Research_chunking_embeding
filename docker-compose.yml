@@ -1,0 +1,10 @@
+services:
+  app:
+    build: .
+    ports: ["8501:8501"]
+    volumes: ["./data:/app/data"]   # tài liệu, embedding, ghi chú, cache và model embedding được giữ lại giữa các lần chạy
+    env_file:
+      - path: .env
+        required: false             # không bắt buộc: có thể nhập key ở Sidebar
+    # Dùng Ollama trên máy host: đặt Base URL = http://host.docker.internal:11434/v1
+    extra_hosts: ["host.docker.internal:host-gateway"]

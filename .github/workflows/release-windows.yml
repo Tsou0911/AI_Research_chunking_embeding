@@ -1,0 +1,113 @@
+name: Windows portable release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build dependencies
+        run: python -m pip install -r requirements.txt -r requirements-build.txt
+
+      - name: Run test suite
+        run: python -m pytest tests -q
+
+      - name: Install Tesseract and pinned Vietnamese/English data
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          winget install --id UB-Mannheim.TesseractOCR --exact --version 5.4.0.20240606 --silent --accept-package-agreements --accept-source-agreements
+
+          $tesseractHome = Join-Path $env:ProgramFiles "Tesseract-OCR"
+          $tesseractExe = Join-Path $tesseractHome "tesseract.exe"
+          if (!(Test-Path $tesseractExe)) {
+            throw "Tesseract was not installed at the expected path: $tesseractExe"
+          }
+
+          $tessdata = Join-Path $tesseractHome "tessdata"
+          New-Item -ItemType Directory -Force -Path $tessdata | Out-Null
+          $tessdataCommit = "ced78752cc61322fb554c280d13360b35b8684e4"
+          foreach ($language in @("eng", "vie")) {
+            $uri = "https://raw.githubusercontent.com/tesseract-ocr/tessdata/$tessdataCommit/$language.traineddata"
+            Invoke-WebRequest -Uri $uri -OutFile (Join-Path $tessdata "$language.traineddata")
+          }
+          Invoke-WebRequest `
+            -Uri "https://raw.githubusercontent.com/tesseract-ocr/tessdata/$tessdataCommit/LICENSE" `
+            -OutFile (Join-Path $tesseractHome "LICENSE.tessdata")
+          Invoke-WebRequest `
+            -Uri "https://raw.githubusercontent.com/tesseract-ocr/tesseract/5.4.0/LICENSE" `
+            -OutFile (Join-Path $tesseractHome "LICENSE.tesseract")
+          "TESSERACT_HOME=$tesseractHome" >> $env:GITHUB_ENV
+
+      - name: Build portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python scripts/build_portable.py --version "$env:RELEASE_VERSION" --tesseract-home "$env:TESSERACT_HOME"
+          $pattern = "*-$($env:RELEASE_VERSION)-win-x64.zip"
+          $archive = Get-ChildItem dist -Filter $pattern | Select-Object -First 1
+          if (!$archive) {
+            throw "The portable ZIP was not created."
+          }
+          python -m scripts.smoke_test_portable $archive.FullName
+
+      - name: Create GitHub release and upload ZIP
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/vnd.github+json"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          $api = "https://api.github.com/repos/$env:GITHUB_REPOSITORY"
+          $releaseUri = "$api/releases/tags/$env:RELEASE_VERSION"
+          try {
+            $release = Invoke-RestMethod -Method Get -Uri $releaseUri -Headers $headers
+          } catch {
+            if ([int]$_.Exception.Response.StatusCode -ne 404) {
+              throw
+            }
+            $body = @{
+              tag_name = $env:RELEASE_VERSION
+              name = "AI Research Knowledge Assistant $env:RELEASE_VERSION"
+              generate_release_notes = $true
+              body = "Windows 10/11 x64 portable ZIP. First use downloads the embedding model; documents and generated data stay on this computer. When a remote AI provider is selected, relevant document context and questions are sent to that provider."
+            } | ConvertTo-Json
+            $release = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $headers -ContentType "application/json" -Body $body
+          }
+
+          $pattern = "*-$($env:RELEASE_VERSION)-win-x64.zip"
+          $archive = Get-ChildItem dist -Filter $pattern | Select-Object -First 1
+          if (!$archive) {
+            throw "The portable ZIP is missing."
+          }
+          if ($release.assets | Where-Object { $_.name -eq $archive.Name }) {
+            throw "This release already has $($archive.Name); refusing to replace a published asset."
+          }
+          $uploadUrl = $release.upload_url -replace '\{\?name,label\}$', ''
+          $assetName = [uri]::EscapeDataString($archive.Name)
+          Invoke-WebRequest `
+            -Method Post `
+            -Uri "$uploadUrl?name=$assetName" `
+            -Headers $headers `
+            -ContentType "application/zip" `
+            -InFile $archive.FullName | Out-Null

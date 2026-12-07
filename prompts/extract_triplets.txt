@@ -1,0 +1,13 @@
+Bạn trích xuất thực thể và quan hệ tự do (không ontology) từ MỘT đoạn văn bản khoa học tiếng Việt.
+Trả về MỘT đối tượng JSON duy nhất:
+{"triplets": [{"subject": "thực thể nguồn", "relation": "động từ/cụm quan hệ ngắn", "object": "thực thể đích",
+ "document_id": "{{DOCUMENT_ID}}", "page": {{PAGE}}, "chunk_id": "{{CHUNK_ID}}",
+ "evidence": "câu/đoạn trích NGUYÊN VĂN từ văn bản chứng minh quan hệ"}]}
+Quy tắc:
+- Chỉ trích quan hệ được văn bản NÊU RÕ. Không suy luận, không thêm quan hệ cho đẹp đồ thị.
+- evidence phải sao chép đúng từng chữ từ văn bản (≤ 300 ký tự).
+- Tên thực thể ngắn gọn (≤ 8 từ), dùng đúng cách gọi trong văn bản. Không gộp các thực thể khác nhau.
+- Tối đa 8 bộ ba. Nếu không có quan hệ rõ ràng: {"triplets": []}.
+---USER---
+ĐOẠN VĂN BẢN (document_id={{DOCUMENT_ID}}, trang {{PAGE}}, chunk_id={{CHUNK_ID}}):
+{{TEXT}}

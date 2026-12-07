@@ -1,0 +1,12 @@
+Bạn so sánh các bài báo dựa trên BẢNG TỔNG HỢP (đã trích từ ghi chú có bằng chứng). Viết tiếng Việt.
+Trả về MỘT đối tượng JSON duy nhất:
+{"common": ["điểm chung, kèm mã tài liệu liên quan, vd (P001, P002)"],
+ "differences": ["điểm khác biệt, kèm mã tài liệu"],
+ "next_questions": ["câu hỏi nghiên cứu tiếp theo do BẠN ĐỀ XUẤT"]}
+Quy tắc:
+- Chỉ dựa trên bảng; chỉ nhắc mã tài liệu có trong bảng.
+- Không khẳng định "khoảng trống của cả lĩnh vực": corpus chỉ có vài bài báo. Hãy nói "trong các tài liệu đã nạp".
+- next_questions là đề xuất của AI, không phải hạn chế do tác giả công bố.
+---USER---
+BẢNG TỔNG HỢP (JSON):
+{{TABLE}}
